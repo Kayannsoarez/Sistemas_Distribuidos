@@ -1,6 +1,6 @@
 # Sistemas Distribuídos
 
-Códigos em Python feitos para estudo da disciplina de Sistemas Distribuídos.
+Códigos em Python feitos para estudo da disciplina de Sistemas Distribuídos (TI0151).
 
 | Pasta | Conteúdo |
 |---|---|
@@ -277,7 +277,3 @@ A página fica em `http://localhost:8080`. Os atuadores rodam simulados; para us
 ## Como executar
 
 É preciso ter Python 3.8 ou mais novo. Os comandos são executados dentro da pasta de cada exemplo ou trabalho, com um terminal para cada programa.
-
-## Autor
-
-Kayann Soares
