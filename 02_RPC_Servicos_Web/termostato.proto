@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+message Vazio {
+}
+
+message Alvo {
+    int32 alvo = 1;
+}
+
+message Leitura {
+    double temperatura = 1;
+    int32 alvo = 2;
+}
+
+message Periodo {
+    int32 quantidade = 1;
+}
+
+service Termostato {
+    rpc Ler(Vazio) returns (Leitura) {}
+    rpc MudarAlvo(Alvo) returns (Leitura) {}
+    // stream: uma chamada, várias respostas
+    rpc Acompanhar(Periodo) returns (stream Leitura) {}
+}

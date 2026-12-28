@@ -1,0 +1,6 @@
+grpcio>=1.48
+protobuf>=3.20
+flask>=2.2
+requests>=2.28
+zeep>=4.2
+websockets>=12.0

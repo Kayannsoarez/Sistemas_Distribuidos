@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <title>Termostato por WebSocket</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; margin-top: 60px; }
+        #temperatura { font-size: 64px; }
+        #erro { color: #b00020; }
+    </style>
+</head>
+<body>
+    <h1>Termostato</h1>
+    <div id="temperatura">...</div>
+    <p>Alvo: <span id="alvo">...</span></p>
+    <input id="novo" type="number" value="20">
+    <button onclick="mudar()">Mudar alvo</button>
+    <p id="erro"></p>
+
+    <script>
+        const ws = new WebSocket("ws://127.0.0.1:6105")
+
+        // Chamada a cada mensagem do servidor, sem a página perguntar nada
+        ws.onmessage = function(evento){
+            const dados = JSON.parse(evento.data)
+            if (dados.erro){
+                document.getElementById("erro").textContent = dados.erro
+                return
+            }
+            document.getElementById("temperatura").textContent = dados.temperatura + " °C"
+            document.getElementById("alvo").textContent = dados.alvo
+        }
+        ws.onclose = function(){
+            document.getElementById("erro").textContent = "Sem conexão com o servidor"
+        }
+
+        function mudar(){
+            document.getElementById("erro").textContent = ""
+            ws.send(JSON.stringify({alvo: Number(document.getElementById("novo").value)}))
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Contrato do serviço: tipos, mensagens, operações, protocolo e endereço -->
+<definitions name="Termostato"
+             targetNamespace="urn:termostato"
+             xmlns="http://schemas.xmlsoap.org/wsdl/"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:t="urn:termostato">
+
+  <types>
+    <xsd:schema targetNamespace="urn:termostato" elementFormDefault="qualified">
+      <xsd:complexType name="Leitura">
+        <xsd:sequence>
+          <xsd:element name="temperatura" type="xsd:double"/>
+          <xsd:element name="alvo" type="xsd:int"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="Ler">
+        <xsd:complexType/>
+      </xsd:element>
+      <xsd:element name="LerResposta" type="t:Leitura"/>
+      <xsd:element name="MudarAlvo">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="alvo" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="MudarAlvoResposta" type="t:Leitura"/>
+    </xsd:schema>
+  </types>
+
+  <message name="LerPedido"><part name="corpo" element="t:Ler"/></message>
+  <message name="LerResposta"><part name="corpo" element="t:LerResposta"/></message>
+  <message name="MudarAlvoPedido"><part name="corpo" element="t:MudarAlvo"/></message>
+  <message name="MudarAlvoResposta"><part name="corpo" element="t:MudarAlvoResposta"/></message>
+
+  <portType name="TermostatoPorta">
+    <operation name="Ler">
+      <input message="t:LerPedido"/>
+      <output message="t:LerResposta"/>
+    </operation>
+    <operation name="MudarAlvo">
+      <input message="t:MudarAlvoPedido"/>
+      <output message="t:MudarAlvoResposta"/>
+    </operation>
+  </portType>
+
+  <binding name="TermostatoSoap" type="t:TermostatoPorta">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="Ler">
+      <soap:operation soapAction="Ler"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+    <operation name="MudarAlvo">
+      <soap:operation soapAction="MudarAlvo"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+  </binding>
+
+  <service name="TermostatoServico">
+    <port name="TermostatoPorta" binding="t:TermostatoSoap">
+      <soap:address location="http://127.0.0.1:6104/"/>
+    </port>
+  </service>
+</definitions>
