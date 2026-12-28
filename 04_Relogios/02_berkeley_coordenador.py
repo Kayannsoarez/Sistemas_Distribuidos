@@ -36,6 +36,7 @@ def aceitar(server):
             if not repetido:
                 maquinas[nome] = (skt, linhas)
         if repetido:
+            linhas.close()  # a conexão só fecha depois que os dois são fechados
             skt.close()
         else:
             print(f'* {nome} entrou')
