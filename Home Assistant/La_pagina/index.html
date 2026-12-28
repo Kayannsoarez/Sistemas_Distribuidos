@@ -82,72 +82,53 @@
         <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.3/umd/popper.min.js" integrity="sha384-ZMP7rVo3mIykV+2+9J3UJ46jBk0WLaUAdn689aCwoqbBJiSnjAK/l8WvCWPIPm49" crossorigin="anonymous"></script>
         <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/js/bootstrap.min.js" integrity="sha384-ChfqqxuZUCnJSK3+MXmPNIyE6ZbWh2IMqE241rYiqJxyMiZ6OW/JmZQ5stwEULTy" crossorigin="anonymous"></script>
         <script>
-            var lamp = 1
-            var vent = 1
-            var port = 1
-            // Tudo off
-            
-            handlebutton(1)
-            handlebutton(2)
-            handlebutton(3)
-            
-            setInterval(
-            function(){
-                let boxes = document.querySelectorAll(".el_disp1 > .disp"); // Listando os botoes
-                console.log('requiring')
-                const api_req = new XMLHttpRequest();
-            
-                api_req.onloadend = function(){
-                    
-                    let luz = boxes[0];
-                    let temp = boxes[1];
-                    let toque = boxes[2];
-            
-                    let r_api = api_req.responseText.split(':')
-            
-                    console.log(r_api)
-            
-                    luz.innerHTML = r_api[1];
-                    temp.innerHTML = r_api[3];
-                    toque.innerHTML = r_api[5];
-                }
-                api_req.open('GET', '/values');
-                api_req.send()
-                
+            // Texto de cada botão conforme o estado (0 ou 1)
+            const textos = {
+                lampada: ["off", "on"],
+                ventilador: ["off", "on"],
+                portao: ["Fechado", "Aberto"]
             }
-            ,5000)
-            
-            function handlebutton(x){
-                let btn = document.querySelectorAll(".botao > .disp"); // Listando os botoes
-                const api_req = new XMLHttpRequest();
-                let endp
-                let opc = 0
-                if (x == 1){ // lampada = /luz
-                    endp = "luz";
-                    opc = lamp;
-                    lamp == 0 ? lamp = 1 : lamp = 0;
-                }else if(x == 2){
-                    endp = "ventilador";
-                    opc = vent;
-                    vent == 0 ? vent = 1 : vent = 0;
-                }else if(x == 3){
-                    endp = "portao";
-                    opc = port;
-                    port == 0 ? port = 1 : port = 0;
+            let estado = {}
+
+            // Mostra na página os valores que vieram do servidor
+            function mostrar(valores){
+                estado = valores
+                for (const nome of ["luz", "temperatura"]){
+                    document.getElementById(nome).textContent = valores[nome]
                 }
-            
-                // console.log('/' + endp);
-                
-                api_req.open('POST', '/'+endp);
-                api_req.onload = function(){
-                    let values = btn[x-1];
-                    values.innerHTML = api_req.responseText;
+                document.getElementById("campainha").textContent = valores.campainha == "1" ? "Tocando" : "Silêncio"
+                for (const nome in textos){
+                    document.getElementById(nome).textContent = textos[nome][valores[nome]]
                 }
-                
-                // api_req.setRequestHeader()
-            
-                api_req.send(opc)
             }
+
+            // Só consulta: abrir ou recarregar a página não aciona nada
+            async function atualizar(){
+                try {
+                    const resposta = await fetch("/values")
+                    mostrar(await resposta.json())
+                } catch (erro) {
+                    console.log("Home Assistant fora do ar")
+                }
+            }
+
+            // Clique em um botão: pede o contrário do estado atual
+            async function handlebutton(nome){
+                try {
+                    const resposta = await fetch("/" + nome, {method: "POST", body: estado[nome] == 1 ? "0" : "1"})
+                    if (resposta.ok){
+                        mostrar(await resposta.json())
+                    } else {
+                        document.getElementById(nome).textContent = "sem resposta"
+                    }
+                } catch (erro) {
+                    console.log("Home Assistant fora do ar")
+                }
+            }
+
+            // A cada 2 s, para não perder o toque da campainha, que dura 3 s
+            window.addEventListener("load", atualizar)
+            setInterval(atualizar, 2000)
         </script>
     </head>
     <body>
@@ -159,11 +140,11 @@
                     <ul class="list-group list-group-flush">
                         <li class="list-group-item list-group-item-dark">
                             <h5 class="card-title">Lampada</h5>
-                            <button type="button" class="botao btn btn-dark btn-lg" id = "b1"  onclick="handlebutton(1)"><span class="disp">on</span></button>
+                            <button type="button" class="botao btn btn-dark btn-lg" id = "b1"  onclick="handlebutton('lampada')"><span class="disp" id="lampada">...</span></button>
                         </li>
                         <li class="list-group-item list-group-item-dark">
                             <h5 class="card-title">Luminosidade</h5>
-                            <div id="b4" class="el_disp1 alert alert-dark"><span class="disp"></span></div>
+                            <div id="b4" class="el_disp1 alert alert-dark"><span class="disp" id="luz"></span></div>
                         </li>
                     </ul>
                 </div>
@@ -174,11 +155,11 @@
                     <ul class="list-group list-group-flush">
                         <li class="list-group-item list-group-item-dark">
                             <h5 class="card-title">Ventilador</h5>
-                            <button type="button" class="botao btn btn-dark btn-lg" id = "b2"  onclick="handlebutton(2)"><span class="disp">on</span></button>
+                            <button type="button" class="botao btn btn-dark btn-lg" id = "b2"  onclick="handlebutton('ventilador')"><span class="disp" id="ventilador">...</span></button>
                         </li>
                         <li class="list-group-item list-group-item-dark">
                             <h5 class="card-title">Temperatura</h5>
-                            <div id="b5" class="el_disp1 alert alert-dark"><span class="disp"></span></div>
+                            <div id="b5" class="el_disp1 alert alert-dark"><span class="disp" id="temperatura"></span></div>
                         </li>
                     </ul>
                 </div>
@@ -188,11 +169,11 @@
                     <ul class="list-group list-group-flush">
                         <li class="list-group-item list-group-item-dark">
                             <h5 class="card-title">Portao</h5>
-                            <button type="button" class="botao btn btn-dark btn-lg" id = "b3"  onclick="handlebutton(3)"><span class="disp">on</span></button>
+                            <button type="button" class="botao btn btn-dark btn-lg" id = "b3"  onclick="handlebutton('portao')"><span class="disp" id="portao">...</span></button>
                         </li>
                         <li class="list-group-item list-group-item-dark">
-                            <h5 class="card-title">Toque</h5>
-                            <div id="b6" class="el_disp1 alert alert-dark"><span class="disp"></span></div>
+                            <h5 class="card-title">Campainha</h5>
+                            <div id="b6" class="el_disp1 alert alert-dark"><span class="disp" id="campainha"></span></div>
                         </li>
                     </ul>
                 </div>

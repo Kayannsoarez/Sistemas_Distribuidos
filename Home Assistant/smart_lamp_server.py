@@ -1,52 +1,38 @@
 import grpc
 from concurrent import futures
-import time
-import serial
 
-# Importanto arquivos gerados
+from arduino_serial import abrir_arduino
+
+# Importando arquivos gerados
 import smart_lamp_pb2
 import smart_lamp_pb2_grpc
 
-ser1 = serial.Serial('/dev/ttyUSB0', 9600)
-time.sleep(1.8)
 
 class LampadaServicer(smart_lamp_pb2_grpc.LampadaServicer):
 
     def ligarLampada(self, request, context):
-        response = smart_lamp_pb2.LampadaStatus()
-        # Vai apresentar ligada
-        ser1.write(str.encode('n'))
+        arduino.write(b'n')
         print("Lampada Ligada")
-        response.status = 1
-        return response
+        return smart_lamp_pb2.LampadaStatus(status=1)  # 1 representa ligada
 
     def desligarLampada(self, request, context):
-        response = smart_lamp_pb2.LampadaStatus()
-        # 0 Vai representar desligada
-        ser1.write(str.encode('m'))
-        response.status = 0
+        arduino.write(b'm')
         print("Lampada Desligada")
-        return response
+        return smart_lamp_pb2.LampadaStatus(status=0)  # 0 representa desligada
+
+
+arduino = abrir_arduino()
 
 # Criando o servidor gRPC
 server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
-
-smart_lamp_pb2_grpc.add_LampadaServicer_to_server(
-        LampadaServicer(), server)
+smart_lamp_pb2_grpc.add_LampadaServicer_to_server(LampadaServicer(), server)
 
 # Escutando a porta 50051
-print('Iniciando servidor X. Ouvindo na porta 50051.')
 server.add_insecure_port('[::]:50051')
 server.start()
+print('Servidor da lâmpada ouvindo na porta 50051.')
 
-"""
-Tratamento de Erro
-Se o Server não Iniciar, 
-um loop de espera será iniciado.
-Caso contrario, para o server.
-"""
 try:
-    while True:
-        time.sleep(86400)
+    server.wait_for_termination()
 except KeyboardInterrupt:
     server.stop(0)
