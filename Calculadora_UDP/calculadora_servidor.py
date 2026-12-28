@@ -4,48 +4,65 @@ import json
 HOST = ''
 PORT = 6789
 
+
+def calcular(pedido):
+    try:
+        n1 = float(pedido['n1'])
+        n2 = float(pedido['n2'])
+        op = pedido['op']
+
+        print(f'| Operação: {n1} {op} {n2}')
+
+        if op == '+':
+            return n1 + n2
+        elif op == '-':
+            return n1 - n2
+        elif op == '*':
+            return n1 * n2
+        elif op == '/':
+            return n1 / n2
+        return 'Erro: operador inválido'
+
+    except KeyError:
+        return 'Erro: campos ausentes na requisição'
+    except (ValueError, TypeError):
+        return 'Erro: entrada inválida de números'
+    except ZeroDivisionError:
+        return 'Erro: divisão por zero'
+
+
 def main():
     skt = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     skt.bind((HOST, PORT))
+    skt.settimeout(1)  # acorda a cada 1 s para o Ctrl+C funcionar
     print('--- Calculadora UDP (Servidor) ---')
+    print('Esperando operações')
 
-    i = 0
     try:
         while True:
-            i += 1
-            print(f'Esperando operação {i}')
-
-            data, address = skt.recvfrom(1024)
-            host_client, port = address
-
             try:
-                data_json = json.loads(data)
-                n1 = float(data_json['n1'])
-                n2 = float(data_json['n2'])
-                op = data_json['op']
+                data, address = skt.recvfrom(1024)
+            except socket.timeout:
+                continue
+            except ConnectionResetError:
+                # aviso de que um cliente fechou antes de receber a resposta
+                continue
 
-                print(f'| Cliente: {host_client} - Porta: {port}')
-                print(f'| Operação: {data_json["n1"]}{op}{data_json["n2"]}')
+            print(f'| Cliente: {address[0]} - Porta: {address[1]}')
 
-                if op == '+':
-                    result = n1 + n2
-                elif op == '-':
-                    result = n1 - n2
-                elif op == '*':
-                    result = n1 * n2
-                elif op == '/':
-                    result = n1 / n2
-                else:
-                    result = 'Erro: operador inválido'
-
-            except KeyError:
-                result = 'Erro: campos ausentes na requisição'
+            # Qualquer um pode mandar qualquer coisa para a porta: um pacote
+            # inválido recebe um erro, mas não derruba o servidor.
+            try:
+                pedido = json.loads(data)
             except ValueError:
-                result = 'Erro: entrada inválida de números'
-            except ZeroDivisionError:
-                result = 'Erro: divisão por zero'
+                pedido = None
 
-            skt.sendto(str(result).encode('utf-8'), address)
+            if isinstance(pedido, dict):
+                response = {'id': pedido.get('id'), 'resultado': calcular(pedido)}
+            else:
+                response = {'id': None, 'resultado': 'Erro: requisição inválida'}
+
+            skt.sendto(json.dumps(response).encode('utf-8'), address)
 
     except KeyboardInterrupt:
         print('\nServidor encerrado.')
