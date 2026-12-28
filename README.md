@@ -5,6 +5,9 @@ Códigos em Python feitos para estudo da disciplina de Sistemas Distribuídos.
 | Pasta | Conteúdo |
 |---|---|
 | [01_Sockets_P2P](01_Sockets_P2P) | UDP, TCP, broadcast, multicast e comunicação entre nós sem servidor |
+| [02_RPC_Servicos_Web](02_RPC_Servicos_Web) | O mesmo serviço em RPC, gRPC, REST, SOAP e WebSocket |
+| [03_Mensageria](03_Mensageria) | Fila de tarefas e publish/subscribe com RabbitMQ, e Kafka |
+| [04_Relogios](04_Relogios) | Sincronização de relógio (Cristian e Berkeley) e ordem dos eventos (Lamport e vetorial) |
 | [05_Trabalhos](05_Trabalhos) | Calculadora UDP, chat TCP, ambiente inteligente e Home Assistant |
 
 ## 01 - Sockets e P2P
@@ -46,6 +49,129 @@ python 06_peer_connection.py caio 7003 127.0.0.1:7002
 ```
 
 No último exemplo, encerre a `ana` com Ctrl+C: `bia` e `caio` continuam conversando.
+
+## 02 - RPC e Serviços Web
+
+Os cinco exemplos fazem a mesma coisa: leem a temperatura de um termostato simulado (`termostato.py`) e mudam o alvo dele. Assim dá para comparar cada forma de um programa usar outro.
+
+| Exemplo | O que mostra |
+|---|---|
+| `01_rpc` | RPC feito do zero com sockets: chamar uma função remota como se fosse local |
+| `02_grpc` | Código gerado a partir do `termostato.proto` e leituras chegando em sequência (streaming) |
+| `03_rest` | Recursos com endereço, verbos do HTTP e códigos de status |
+| `04_soap` | Mensagens em XML e funções criadas a partir do `termostato.wsdl` |
+| `05_websocket` | O servidor envia a temperatura a cada segundo, sem o cliente perguntar |
+
+| | RPC do zero | gRPC | REST | SOAP | WebSocket |
+|---|---|---|---|---|---|
+| Transporte | TCP | HTTP/2 | HTTP | HTTP | começa em HTTP e vira conexão aberta |
+| Formato | JSON | binário | JSON | XML | livre (aqui, JSON) |
+| Contrato | não tem | `.proto` | não é obrigatório | WSDL | não tem |
+| Como o erro chega | campo `erro` | código de status do gRPC | código do HTTP | mensagem `Fault` | campo `erro` |
+| Servidor envia sem ser perguntado | não | sim, no streaming | não | não | sim |
+| Tamanho de uma leitura | 49 bytes | 11 bytes | 31 bytes | 244 bytes | 31 bytes |
+
+O tamanho é só o da mensagem com a temperatura e o alvo, sem os cabeçalhos do protocolo.
+
+```
+pip install -r requirements.txt
+python 01_rpc_servidor.py
+python 01_rpc_cliente.py
+```
+
+Os outros exemplos são executados do mesmo jeito, trocando o número e o nome. O WebSocket também tem uma página: com o servidor rodando, abra o `05_websocket_pagina.html` no navegador.
+
+## 03 - Mensageria
+
+Quem envia e quem recebe não se conhecem: os dois falam só com o RabbitMQ ou com o Kafka, que guarda e entrega as mensagens.
+
+| Exemplo | O que mostra |
+|---|---|
+| `01_tarefas` | Cada tarefa vai para um só trabalhador; se ele cair no meio, outro refaz |
+| `02_topicos` | Cada assinante recebe só os tópicos que escolheu, como `sala.*` ou `*.temperatura` |
+| `03_kafka` | Consumidores do mesmo grupo dividem as mensagens; grupos diferentes recebem todas e podem reler |
+
+| | RabbitMQ | Kafka |
+|---|---|---|
+| Depois de lida, a mensagem | sai da fila | continua gravada |
+| Reler mensagens antigas | não | sim |
+| Ordem | dentro da fila | dentro de cada partição |
+| Bom para | distribuir tarefas e rotear mensagens | grande volume de eventos e histórico |
+
+RabbitMQ, com um terminal para cada programa:
+
+```
+docker run --rm -p 5672:5672 rabbitmq:3-alpine
+pip install -r requirements.txt
+
+python 01_tarefas_trabalhador.py
+python 01_tarefas_trabalhador.py
+python 01_tarefas_produtor.py 10
+
+python 02_topicos_assinante.py "sala.*"
+python 02_topicos_assinante.py "*.temperatura"
+python 02_topicos_publicador.py
+```
+
+Para ver a tarefa ser refeita, encerre um trabalhador com Ctrl+C enquanto ele mostra `Fazendo`.
+
+Kafka:
+
+```
+docker run --rm -p 9092:9092 apache/kafka-native:3.9.1
+
+python 03_kafka_consumidor.py painel
+python 03_kafka_consumidor.py painel
+python 03_kafka_consumidor.py historico
+python 03_kafka_produtor.py 12
+```
+
+Os dois `painel` dividem as mensagens e o `historico` recebe todas. Para ler tudo de novo desde o começo, use `python 03_kafka_consumidor.py historico reler`.
+
+## 04 - Relógios
+
+Cada máquina tem o seu relógio, e eles nunca marcam exatamente a mesma hora. Há dois caminhos: acertar os relógios ou ordenar os eventos sem usar a hora.
+
+| Exemplo | Pergunta que responde | Como funciona |
+|---|---|---|
+| `01_cristian` | Que horas são? | Pergunta a um servidor e soma metade do tempo de ida e volta |
+| `02_berkeley` | Que horas são? | O coordenador tira a média das máquinas e manda o ajuste de cada uma |
+| `03_lamport` | O que veio antes? | Um contador por nó, enviado junto com cada mensagem |
+| `04_vetorial` | O que pode ter causado o quê? | Um contador para cada nó, em um vetor |
+
+O número passado ao cliente e às máquinas é o erro inicial do relógio, em segundos:
+
+```
+python 01_cristian_servidor.py
+python 01_cristian_cliente.py 12.5
+
+python 02_berkeley_coordenador.py
+python 02_berkeley_maquina.py ana 6
+python 02_berkeley_maquina.py bia -3
+```
+
+No Berkeley, a média é (0 + 6 - 3) / 3 = 1. O coordenador adianta 1 s, a `ana` atrasa 5 s e a `bia` adianta 4 s, e todos ficam iguais.
+
+No Lamport e no vetorial são três nós, um em cada terminal. Digite `e <texto>` para um evento local e `P2 <texto>` para enviar uma mensagem ao P2:
+
+```
+python 03_lamport.py P1
+python 03_lamport.py P2
+python 03_lamport.py P3
+```
+
+Os mesmos eventos nos dois relógios:
+
+| Ordem | Nó | Evento | Lamport | Vetorial |
+|---|---|---|---|---|
+| 1 | P1 | `e acendeu a luz` | 1 | [1, 0, 0] |
+| 2 | P1 | `P2 luz acesa` | 2 | [2, 0, 0] |
+| 3 | P2 | recebe de P1 | 3 | [2, 1, 0] |
+| 4 | P3 | `e abriu a porta` | 1 | [0, 0, 1] |
+| 5 | P3 | `P2 porta aberta` | 2 | [0, 0, 2] |
+| 6 | P2 | recebe de P3 | 4 | [2, 2, 2] |
+
+Pelo Lamport, "abriu a porta" (1) parece vir antes de "luz acesa" (2), mas P1 e P3 nunca se falaram. O vetorial mostra isso: [0, 0, 1] e [2, 0, 0] são concorrentes, porque cada um é maior que o outro em alguma posição.
 
 ## 05 - Trabalhos
 
