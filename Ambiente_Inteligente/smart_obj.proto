@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package ambiente;
+
+enum TypeObject {
+    SENSOR = 0;
+    ACTUATOR = 1;
+}
+
+enum Acao {
+    LIGAR = 0;
+    DESLIGAR = 1;
+    MUDAR_TEMPERATURA = 2;
+}
+
+// ---------- Mensagens enviadas ao grupo multicast (UDP) ----------
+
+// Gateway pede que os equipamentos se identifiquem
+message Descoberta {
+}
+
+// Equipamento diz o que é e onde aceita conexões
+message Identificacao {
+    string nome = 1;
+    TypeObject type = 2;
+    string ip = 3;
+    int32 porta = 4;
+}
+
+message MensagemGrupo {
+    oneof conteudo {
+        Descoberta descoberta = 1;
+        Identificacao identificacao = 2;
+    }
+}
+
+// ---------- Mensagens entre Gateway e equipamento (TCP) ----------
+
+// Gateway -> equipamento
+message Comando {
+    Acao acao = 1;
+    int32 valor = 2;    // usado só em MUDAR_TEMPERATURA
+}
+
+// Equipamento -> Gateway
+message Status {
+    string data = 1;
+    bool resposta = 2;  // true quando responde a um comando
+    string erro = 3;    // vazio se deu tudo certo
+}
