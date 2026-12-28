@@ -1,15 +1,55 @@
 # Sistemas Distribuídos
 
-Trabalhos em Python feitos para estudo da disciplina de Sistemas Distribuídos.
+Códigos em Python feitos para estudo da disciplina de Sistemas Distribuídos.
 
-| Pasta | Trabalho | Tecnologias |
-|---|---|---|
-| [Calculadora_UDP](Calculadora_UDP) | Calculadora remota com as 4 operações | Sockets UDP, JSON |
-| [Chat_TCP](Chat_TCP) | Sala de chat para até 4 pessoas | Sockets TCP, threads |
-| [Ambiente_Inteligente](Ambiente_Inteligente) | Gateway que descobre e controla equipamentos | TCP, multicast, Protocol Buffers |
-| [Home Assistant](Home%20Assistant) | Casa inteligente com sensores, atuadores e página web | RabbitMQ, gRPC, HTTP, Arduino |
+| Pasta | Conteúdo |
+|---|---|
+| [01_Sockets_P2P](01_Sockets_P2P) | UDP, TCP, broadcast, multicast e comunicação entre nós sem servidor |
+| [05_Trabalhos](05_Trabalhos) | Calculadora UDP, chat TCP, ambiente inteligente e Home Assistant |
 
-## Calculadora UDP
+## 01 - Sockets e P2P
+
+| Arquivo | O que mostra |
+|---|---|
+| `01_udp_servidor.py`, `01_udp_cliente.py` | O servidor perde 40% dos pacotes de propósito, e o cliente reenvia até 5 vezes |
+| `02_tcp_servidor.py`, `02_tcp_cliente.py` | Uma thread para cada cliente, todos usando a mesma agenda |
+| `03_broadcast_emissor.py`, `03_broadcast_receptor.py` | Um envio chega a todas as máquinas da rede local |
+| `04_multicast_emissor.py`, `04_multicast_receptor.py` | Um envio chega só a quem entrou no grupo |
+| `05_peer_discovery.py` | Os nós se encontram sozinhos e percebem quando um deles sai ou cai |
+| `06_peer_connection.py` | Conversa direta entre os nós; quem conhece um nó acaba conectado a todos |
+
+| Forma de envio | Quem recebe | Tem conexão? | Garante entrega e ordem? |
+|---|---|---|---|
+| UDP | um destino | não | não |
+| TCP | um destino | sim | sim, enquanto a conexão durar |
+| Broadcast | todos da rede local | não | não |
+| Multicast | quem entrou no grupo | não | não |
+
+Os quatro primeiros são executados em pares: um terminal para o servidor (ou receptor) e outro para o cliente (ou emissor). O receptor do multicast recebe os grupos que vai ouvir:
+
+```
+python 04_multicast_receptor.py clima
+python 04_multicast_receptor.py clima esportes
+```
+
+No P2P todos os nós rodam o mesmo programa, um em cada terminal:
+
+```
+python 05_peer_discovery.py ana
+python 05_peer_discovery.py bia
+```
+
+```
+python 06_peer_connection.py ana 7001
+python 06_peer_connection.py bia 7002 127.0.0.1:7001
+python 06_peer_connection.py caio 7003 127.0.0.1:7002
+```
+
+No último exemplo, encerre a `ana` com Ctrl+C: `bia` e `caio` continuam conversando.
+
+## 05 - Trabalhos
+
+### Calculadora UDP
 
 O cliente envia a conta e o servidor devolve o resultado. Cada mensagem é um JSON em um único pacote UDP.
 
@@ -26,7 +66,7 @@ python calculadora_servidor.py
 python calculadora_cliente.py
 ```
 
-## Chat TCP
+### Chat TCP
 
 O servidor recebe a mensagem de cada cliente e repassa para todos. Cada mensagem é um texto em UTF-8 terminado em `\n`, porque o TCP não separa uma mensagem da outra.
 
@@ -46,7 +86,7 @@ python chat_servidor.py
 python chat_cliente.py
 ```
 
-## Ambiente Inteligente
+### Ambiente Inteligente
 
 O Gateway encontra os equipamentos da rede e os controla pela linha de comando. Cada equipamento é um processo: lâmpada, ar-condicionado e sensor de temperatura.
 
@@ -54,7 +94,7 @@ O Gateway encontra os equipamentos da rede e os controla pela linha de comando. 
 2. Cada equipamento responde com uma `Identificacao`. Ele também se identifica ao ligar, para o caso de o Gateway já estar rodando.
 3. O Gateway abre uma conexão TCP com o IP e a porta informados. Por ela passam os comandos e os status.
 
-As mensagens estão em [smart_obj.proto](Ambiente_Inteligente/smart_obj.proto):
+As mensagens estão em [smart_obj.proto](05_Trabalhos/Ambiente_Inteligente/smart_obj.proto):
 
 | Mensagem | Sentido | Campos |
 |---|---|---|
@@ -75,7 +115,7 @@ python sensor_temperatura.py
 
 Comandos do Gateway: `/LISTAR`, `/LIGAR <id>`, `/DESLIGAR <id>`, `/TEMPERATURA <id> <valor>`, `/DESCOBRIR` e `/SAIR`.
 
-## Home Assistant
+### Home Assistant
 
 Os sensores publicam as leituras no RabbitMQ, o Home Assistant assina as filas e aciona os atuadores por gRPC. O usuário acompanha e controla tudo por uma página web.
 
@@ -89,7 +129,7 @@ Os sensores são simulados e reagem aos atuadores: com a lâmpada acesa a lumino
 
 | Comunicação | Formato |
 |---|---|
-| Sensor → Home Assistant | `SmartObject` (id, nome, tipo e dado), em [smart_obj.proto](Home%20Assistant/smart_obj.proto) |
+| Sensor → Home Assistant | `SmartObject` (id, nome, tipo e dado), em [smart_obj.proto](05_Trabalhos/Home_Assistant/smart_obj.proto) |
 | Home Assistant → sensores | o mesmo `SmartObject`, com o nome do atuador e o estado (0 ou 1) |
 | Home Assistant → atuador | métodos como `ligarLampada()` e `desligarLampada()`, que recebem e devolvem um status (0 ou 1) |
 | Página → Home Assistant | `GET /values` devolve um JSON com todos os valores; `POST /lampada`, `/ventilador` ou `/portao` com `0` ou `1` |
@@ -110,7 +150,7 @@ A página fica em `http://localhost:8080`. Os atuadores rodam simulados; para us
 
 ## Como executar
 
-É preciso ter Python 3.8 ou mais novo. Os comandos de cada trabalho são executados dentro da pasta dele, com um terminal para cada programa.
+É preciso ter Python 3.8 ou mais novo. Os comandos são executados dentro da pasta de cada exemplo ou trabalho, com um terminal para cada programa.
 
 ## Autor
 
