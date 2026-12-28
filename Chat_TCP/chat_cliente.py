@@ -2,103 +2,101 @@ import socket
 import threading
 
 char_format = 'utf-8'
-nick_lock = threading.Lock()
+encerrado = threading.Event()
+
+
+# Cada mensagem termina em '\n', para o outro lado saber onde ela acaba
+def enviar(client_socket, texto):
+    client_socket.sendall((texto + '\n').encode(char_format))
 
 
 # Recebe mensagens do servidor e exibe no terminal (roda em thread separada)
-def receber(client_socket, nickname_ref):
-    while True:
-        try:
-            msn = client_socket.recv(1024).decode(char_format)
-            print(msn)
-        except:
-            print('Conexão encerrada.')
-            break
+def receber(linhas):
+    try:
+        for linha in linhas:
+            print(linha.rstrip('\n'))
+    except OSError:
+        pass
+    if not encerrado.is_set():
+        encerrado.set()
+        print('Conexão encerrada. Aperte Enter para sair.')
 
 
-# Lê o que o usuário digita e envia ao servidor (roda em thread separada)
-def escrever(client_socket, nickname_ref):
-    while True:
+# Lê o que o usuário digita e envia ao servidor
+def escrever(client_socket):
+    while not encerrado.is_set():
         try:
             text = input('').strip()
-            if not text:
+        except (KeyboardInterrupt, EOFError):
+            text = '/SAIR'
+
+        if encerrado.is_set() or not text:
+            continue
+
+        if text == '/NICK':
+            novonick = input('Novo apelido: ').strip()
+            if not novonick:
+                print('Apelido inválido.')
                 continue
+            text = '/NICK ' + novonick
 
-            if text.startswith('/'):
-                if text == '/NICK':
-                    # Pede novo apelido localmente antes de enviar o comando
-                    novonick = input('Novo apelido: ').strip()
-                    if novonick:
-                        client_socket.send('/NICK {}'.format(novonick).encode(char_format))
-                        with nick_lock:
-                            nickname_ref[0] = novonick
-                    else:
-                        print('Apelido inválido.')
-                elif text == '/SAIR':
-                    client_socket.send('/SAIR'.encode(char_format))
-                    client_socket.close()
-                    break
-                else:
-                    client_socket.send(text.encode(char_format))
-            else:
-                with nick_lock:
-                    nick = nickname_ref[0]
-                client_socket.send('{}: {}'.format(nick, text).encode(char_format))
-
-        except:
+        if text == '/SAIR':
+            encerrado.set()
+        try:
+            enviar(client_socket, text)
+        except OSError:
             break
+
+
+# Negocia o apelido com o servidor. Devolve True se entrou no chat.
+def entrar(client_socket, linhas, nickname):
+    for linha in linhas:
+        msg = linha.rstrip('\n')
+        if msg == 'NICK':
+            enviar(client_socket, nickname)
+        elif msg.startswith('NICK_INVALIDO:'):
+            print(msg)
+            enviar(client_socket, input('Digite outro apelido: ').strip())
+        elif msg == 'CONECTADO':
+            return True
+        else:
+            print(msg)  # servidor lotado
+            return False
+    print('O servidor fechou a conexão.')
+    return False
 
 
 # Ponto de entrada: solicita comando inicial ao usuário
-print('Bem Vindo - uCHAT\nDigite /ENTRAR para iniciar')
-cmd = input('').strip()
+def main():
+    print('Bem Vindo - uCHAT\nDigite /ENTRAR para iniciar')
+    if input('').strip() != '/ENTRAR':
+        print('Comando não reconhecido. Use /ENTRAR para conectar.')
+        return
 
-if cmd == '/ENTRAR':
     print("Login no uCHAT: informe IP do servidor, porta e apelido.")
     server_ip = input("IP_Servidor: ").strip()
     port     = input("Porta: ").strip()
     nickname = input("Apelido: ").strip()
 
-    address = (server_ip, int(port))
-
     try:
-        client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        client_socket.connect(address)
-
-        # Handshake: negociação de apelido no thread principal, antes de iniciar as threads
-        msg = client_socket.recv(1024).decode(char_format)
-
-        if msg.startswith('LOTADO:'):
-            print(msg)
-            client_socket.close()
-        else:
-            # Servidor enviou 'NICK': envia apelido e aguarda confirmação ou erro
-            nickname_ref = [nickname]
-            client_socket.send(nickname_ref[0].encode(char_format))
-
-            msg = client_socket.recv(1024).decode(char_format)
-            while msg.startswith('NICK_DUPLICADO:'):
-                print(msg)
-                novonick = input('Digite outro apelido: ').strip()
-                if novonick:
-                    nickname_ref[0] = novonick
-                client_socket.send(nickname_ref[0].encode(char_format))
-                msg = client_socket.recv(1024).decode(char_format)
-
-            if msg == 'CONECTADO':
-                print('Conectado ao chat! Digite /USUARIOS, /NICK <apelido> ou /SAIR.')
-
-                rcve_thread = threading.Thread(target=receber, args=(client_socket, nickname_ref))
-                rcve_thread.daemon = True
-                rcve_thread.start()
-
-                wrte_thread = threading.Thread(target=escrever, args=(client_socket, nickname_ref))
-                wrte_thread.start()
-            else:
-                print('Resposta inesperada do servidor:', msg)
-                client_socket.close()
-
-    except Exception as e:
+        client_socket = socket.create_connection((server_ip, int(port)))
+    except (OSError, ValueError, OverflowError) as e:
         print('Erro ao conectar:', e)
-else:
-    print('Comando não reconhecido. Use /ENTRAR para conectar.')
+        return
+
+    linhas = client_socket.makefile('r', encoding=char_format, errors='replace', newline='\n')
+    try:
+        if entrar(client_socket, linhas, nickname):
+            print('Conectado ao chat! Digite /USUARIOS, /NICK <apelido> ou /SAIR.')
+            rcve_thread = threading.Thread(target=receber, args=(linhas,), daemon=True)
+            rcve_thread.start()
+            escrever(client_socket)
+            rcve_thread.join(2)  # espera a despedida do servidor
+    except OSError as e:
+        print('Conexão perdida:', e)
+    finally:
+        client_socket.close()
+
+
+if __name__ == '__main__':
+    main()

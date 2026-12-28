@@ -1,142 +1,130 @@
 import socket
 import threading
 
-host = socket.gethostbyname(socket.gethostname())
 port = 1819
-address = (host, port)
 char_format = 'utf-8'
+MAX_CLIENTES = 4
 
-server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-server.bind(address)
-server.listen()
-
-print("Servidor Online!")
-print("IP Servidor:", address)
-
-clients = []
-nicknames = []
+# apelido -> socket de cada cliente conectado
+clientes = {}
 lock = threading.Lock()
 
 
+# O TCP entrega um fluxo de bytes, sem separar as mensagens: duas enviadas em
+# seguida podem chegar grudadas. Por isso cada mensagem termina em '\n'.
+def enviar(client, texto):
+    try:
+        client.sendall((texto + '\n').encode(char_format))
+    except OSError:
+        pass  # cliente caiu; a thread dele cuida da remoção
+
+
 # Envia uma mensagem para todos os clientes conectados
-def broadcast(mensagem):
+def broadcast(texto):
     with lock:
-        targets = list(clients)
-    for client in targets:
-        try:
-            client.send(mensagem)
-        except:
-            pass
-
-
-# Envia ao cliente a lista de usuários atualmente conectados
-def usuarios(client):
-    with lock:
-        lista = ', '.join(nicknames) if nicknames else 'nenhum'
-    client.send('Usuários conectados: {}'.format(lista).encode(char_format))
+        destinos = list(clientes.values())
+    for client in destinos:
+        enviar(client, texto)
 
 
 # Troca o apelido de um cliente, verificando se o novo já está em uso
 def novo_nick(client, nickname, novonick):
     with lock:
-        if novonick in nicknames:
-            client.send('ERRO: Apelido "{}" já está em uso.'.format(novonick).encode(char_format))
-            return nickname
-        for i in range(len(nicknames)):
-            if nicknames[i] == nickname:
-                nicknames[i] = novonick
-                break
-
-    broadcast('{} mudou o apelido para {}'.format(nickname, novonick).encode(char_format))
+        duplicado = novonick in clientes
+        if not duplicado:
+            clientes[novonick] = clientes.pop(nickname)
+    if duplicado:
+        enviar(client, 'ERRO: Apelido "{}" já está em uso.'.format(novonick))
+        return nickname
+    broadcast('{} mudou o apelido para {}'.format(nickname, novonick))
     return novonick
 
 
-# Remove o cliente das listas, fecha a conexão e avisa os demais
-def desconectar(client, nickname):
-    with lock:
-        if client in clients:
-            clients.remove(client)
-        if nickname in nicknames:
-            nicknames.remove(nickname)
-    try:
-        client.send('Você saiu do chat.'.encode(char_format))
-        client.close()
-    except:
-        pass
-    broadcast('{} saiu do chat.'.format(nickname).encode(char_format))
-    print('{} saiu.'.format(nickname))
-
-
-# Processa as mensagens recebidas de um cliente já conectado (roda em thread por cliente)
-def handle(client, nickname):
-    while True:
-        try:
-            mensagem = client.recv(1024)
-            texto = mensagem.decode(char_format)
-
-            if texto.startswith('/'):
-                if texto == '/SAIR':
-                    desconectar(client, nickname)
-                    break
-                elif texto == '/USUARIOS':
-                    usuarios(client)
-                elif texto.startswith('/NICK '):
-                    novonick = texto[6:].strip()
-                    if novonick:
-                        nickname = novo_nick(client, nickname, novonick)
-                    else:
-                        client.send('ERRO: Informe o novo apelido. Uso: /NICK <apelido>'.encode(char_format))
-                else:
-                    client.send('Comando inválido. Comandos: /USUARIOS /NICK <apelido> /SAIR'.encode(char_format))
-            else:
-                broadcast(mensagem)
-
-        except:
-            desconectar(client, nickname)
-            break
-
-
-# Aguarda novas conexões, faz o handshake de apelido e cria uma thread por cliente
-def receber():
-    while True:
-        # Sempre aceita a conexão primeiro para poder responder ao cliente
-        client, addr = server.accept()
-        print("Tentativa de conexão de {}".format(addr))
-
+# Pede o apelido até receber um que esteja livre. Devolve None se não entrar.
+def entrar(client, linhas):
+    enviar(client, 'NICK')
+    for linha in linhas:
+        nickname = linha.strip()
+        # Testa e reserva a vaga no mesmo lock, para dois clientes
+        # não pegarem o mesmo apelido ou a última vaga ao mesmo tempo
         with lock:
-            lotado = len(clients) >= 4
-
+            lotado = len(clientes) >= MAX_CLIENTES
+            livre = nickname != '' and nickname not in clientes
+            if livre and not lotado:
+                clientes[nickname] = client
         if lotado:
-            client.send('LOTADO: Servidor cheio (máx. 4 clientes).'.encode(char_format))
-            client.close()
-            print("Conexão recusada: servidor lotado.")
-            continue
+            enviar(client, 'LOTADO: Servidor cheio (máx. {} clientes).'.format(MAX_CLIENTES))
+            return None
+        if livre:
+            enviar(client, 'CONECTADO')
+            return nickname
+        enviar(client, 'NICK_INVALIDO: Apelido "{}" vazio ou já em uso.'.format(nickname))
+    return None
 
-        # Solicita o apelido, aceitando novas tentativas se duplicado
-        try:
-            client.send('NICK'.encode(char_format))
-            while True:
-                nickname = client.recv(1024).decode(char_format).strip()
-                with lock:
-                    duplicado = nickname in nicknames
-                if not duplicado:
-                    break
-                client.send('NICK_DUPLICADO: Apelido "{}" já está em uso.'.format(nickname).encode(char_format))
-                print("Apelido '{}' duplicado, aguardando nova tentativa.".format(nickname))
-        except:
-            client.close()
-            continue
 
-        with lock:
-            clients.append(client)
-            nicknames.append(nickname)
-
-        client.send('CONECTADO'.encode(char_format))
-        broadcast('{} entrou no chat!'.format(nickname).encode(char_format))
+# Atende um cliente do começo ao fim (roda em uma thread por cliente)
+def handle(client, addr):
+    nickname = None
+    linhas = client.makefile('r', encoding=char_format, errors='replace', newline='\n')
+    try:
+        nickname = entrar(client, linhas)
+        if nickname is None:
+            return
         print("Conectado: {} ({})".format(nickname, addr))
+        broadcast('{} entrou no chat!'.format(nickname))
 
-        thread = threading.Thread(target=handle, args=(client, nickname))
-        thread.daemon = True
-        thread.start()
+        # O for termina sozinho quando o cliente fecha a conexão
+        for linha in linhas:
+            texto = linha.strip()
+            if texto == '/SAIR':
+                enviar(client, 'Você saiu do chat.')
+                break
+            elif texto == '/USUARIOS':
+                with lock:
+                    lista = ', '.join(clientes)
+                enviar(client, 'Usuários conectados: {}'.format(lista))
+            elif texto.startswith('/NICK '):
+                nickname = novo_nick(client, nickname, texto[6:].strip())
+            elif texto.startswith('/'):
+                enviar(client, 'Comando inválido. Comandos: /USUARIOS /NICK <apelido> /SAIR')
+            elif texto:
+                # Quem põe o apelido é o servidor: o cliente não fala no nome de outro
+                broadcast('{}: {}'.format(nickname, texto))
+    except OSError:
+        pass  # conexão perdida
+    finally:
+        if nickname is not None:
+            with lock:
+                clientes.pop(nickname, None)
+            broadcast('{} saiu do chat.'.format(nickname))
+            print('{} saiu.'.format(nickname))
+        linhas.close()
+        client.close()
 
-receber()
+
+def main():
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(('', port))
+    server.listen()
+    server.settimeout(1)  # acorda a cada 1 s para o Ctrl+C funcionar
+
+    print("Servidor Online!")
+    print("IP Servidor:", socket.gethostbyname(socket.gethostname()), "Porta:", port)
+
+    try:
+        while True:
+            try:
+                client, addr = server.accept()
+            except socket.timeout:
+                continue
+            client.settimeout(None)
+            print("Tentativa de conexão de {}".format(addr))
+            threading.Thread(target=handle, args=(client, addr), daemon=True).start()
+    except KeyboardInterrupt:
+        print('\nServidor encerrado.')
+    finally:
+        server.close()
+
+
+if __name__ == '__main__':
+    main()
